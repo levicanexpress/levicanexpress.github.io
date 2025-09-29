@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Levican Express Bank</title>
+<style>
+:root {
+  --bg:#070812;
+  --card:#0f1724;
+  --accent:#ffcc00;
+  --muted:#9aa4b2;
+  --success:#6ee7b7;
+  --danger:#ff6b6b;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body {
+  font-family: Inter, system-ui, sans-serif;
+  background: linear-gradient(180deg,#061026,#07142a);
+  color:#e6eef8;
+  min-height:100vh;
+  margin:0;
+  overflow:hidden;
+}
+.card {
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%) scale(0.95);
+  background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(0,0,0,.06));
+  border-radius: 14px;
+  padding: 20px;
+  max-width: 500px;
+  width: 90%;
+  text-align:center;
+  border:1px solid rgba(255,255,255,.035);
+  box-shadow:0 10px 40px rgba(2,6,23,.7);
+  opacity:0;
+  transition: all 0.4s ease;
+}
+.card.show {
+  opacity:1;
+  transform:translate(-50%,-50%) scale(1);
+  z-index:10;
+}
+button {
+  padding: 12px 20px;
+  margin: 8px 0;
+  width: 100%;
+  border-radius: 10px;
+  border: none;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(90deg,#ffb86b,#ff6b6b);
+  color: #081426;
+  transition: all 0.3s ease;
+}
+button:hover { transform: scale(1.03); }
+button.disabled { opacity: .6; cursor: not-allowed; }
+input {
+  width: 100%;
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.06);
+  background: rgba(255,255,255,.02);
+  color: inherit;
+  font-size: 14px;
+}
+.actions-row { display: flex; flex-direction: column; gap:16px; align-items: stretch; margin-top:16px; width:100%; }
+.action-card {
+  background: var(--card);
+  padding: 12px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border:1px solid rgba(255,255,255,.035);
+  box-shadow:0 5px 20px rgba(2,6,23,.5);
+  width: 100%;
+}
+.overlay{
+  position:fixed;
+  inset:0;
+  background:rgba(2,6,23,.5);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  z-index:40;
+  backdrop-filter:blur(3px);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .22s;
+}
+.overlay.show { opacity:1; pointer-events:auto; }
+.popup {
+  width:360px;
+  max-height:80vh;
+  overflow-y:auto;
+  background:#071428;
+  border-radius:12px;
+  padding:16px;
+  border:1px solid rgba(255,255,255,.04);
+  box-shadow:0 20px 60px rgba(2,6,23,.7);
+  transform:translateY(12px) scale(.98);
+  opacity:0;
+  transition: all .22s cubic-bezier(.2,.9,.3,1);
+}
+.overlay.show .popup { transform:translateY(0) scale(1); opacity:1; }
+.popup-top{ display:flex; align-items:center; gap:12px; justify-content:flex-start; }
+.popup-top svg{width:48px;height:48px;}
+.gear {flex:0 0 60px;}
+.gear svg{animation:spin 1.6s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.popup-title{font-weight:800;font-size:14px;}
+.popup-sub{font-size:12px;color:var(--muted);font-weight:500;}
+.progress{height:12px;background:rgba(255,255,255,.04);border-radius:999px;overflow:hidden;margin-top:12px;}
+.bar{height:100%;width:0;background:linear-gradient(90deg,#6ee7b7,#60a5fa);transition:width 40ms linear;}
+.percent{margin-top:8px;font-weight:800;text-align:center;font-size:12px;}
+.fake-steps{margin-top:10px;font-family:monospace;font-size:12px;color:var(--muted);max-height:88px;overflow:auto;}
+.fake-steps .ok{color:#bff7c7;}
+#errorOverlay svg, #successOverlay svg {width:60px;height:60px; fill:white;}
+#errorOverlay text { fill:black; font-weight:800; }
+.back-btn { background: linear-gradient(90deg,#6b6bff,#6bffb8); }
+</style>
+</head>
+<body>
+
+<!-- Welcome -->
+<div id="welcomeScreen" class="card show">
+  <h2>Levican Express</h2>
+  <button onclick="showScreen('authScreen','signin')">Sign In</button>
+  <button onclick="showScreen('authScreen','signup')">Sign Up</button>
+</div>
+
+<!-- Auth -->
+<div id="authScreen" class="card">
+  <h2 id="authTitle">Sign In</h2>
+  <input id="accName" type="text" placeholder="Account Holder's Name" style="display:none"/>
+  <input id="username" type="text" placeholder="Username"/>
+  <input id="password" type="password" placeholder="Password"/>
+  <button id="authAction">Continue</button>
+  <button class="back-btn" onclick="showScreen('welcomeScreen')">Back</button>
+</div>
+
+<!-- Bank Dashboard -->
+<div id="bankScreen" class="card">
+  <h2 id="welcomeMsg">Hello!</h2>
+  <p id="balance">Balance: $0</p>
+  <p id="cashDisplay" style="display:block;">Cash: $500</p>
+  <div class="actions-row"></div>
+  <button class="back-btn" onclick="logout()">Logout</button>
+</div>
+
+<!-- Processing -->
+<div id="processingOverlay" class="overlay">
+  <div class="popup">
+    <div class="popup-top">
+      <div class="gear">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+          <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09c0 .66.39 1.25 1 1.51a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09c0 .66.39 1.25 1 1.51.61.26 1 .85 1 1.51V15z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="popup-title">Processing...</div>
+        <div class="popup-sub">Connecting to Levican servers...</div>
+      </div>
+    </div>
+    <div class="progress"><div class="bar" id="progressBar"></div></div>
+    <div class="percent" id="progressPercent">0%</div>
+    <div class="fake-steps" id="fakeSteps"></div>
+  </div>
+</div>
+
+<!-- Error -->
+<div id="errorOverlay" class="overlay">
+  <div class="popup">
+    <div class="popup-top">
+      <svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21z"/><text x="12" y="17" font-size="14" text-anchor="middle">!</text></svg>
+      <div>
+        <div class="popup-title">Error</div>
+        <div class="popup-sub" id="errorMsg">Something went wrong</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Success -->
+<div id="successOverlay" class="overlay">
+  <div class="popup">
+    <div class="popup-top">
+      <svg viewBox="0 0 24 24"><path fill="none" stroke="white" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+      <div>
+        <div class="popup-title" id="successTitle">Success</div>
+        <div class="popup-sub" id="successMsg">Operation completed!</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script>
+// --- Firebase Config ---
+const firebaseConfig = { 
+  apiKey:"AIzaSyDUJJYk-QS9FQ6xnr8xHTmE9BvE-gq8F5A", 
+  authDomain:"bankingapp-7f285.firebaseapp.com", 
+  projectId:"bankingapp-7f285", 
+  storageBucket:"bankingapp-7f285.firebasestorage.app", 
+  messagingSenderId:"92117373268", 
+  appId:"1:92117373268:web:bc48b6bab9dcfbc6f578c1", 
+  measurementId:"G-QJH7J5JJXK" 
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let currentUser="", accountName="", balance=0, cash=500;
+
+// --- UI ---
+function showScreen(screen,id){
+  document.querySelectorAll('.card').forEach(c=>c.classList.remove('show'));
+  document.getElementById(screen).classList.add('show');
+
+  if(screen==="authScreen"){
+    if(id==="signin"){
+      document.getElementById("authTitle").innerText="Sign In";
+      document.getElementById("authAction").onclick=signIn;
+      document.getElementById("accName").style.display="none";
+    }
+    if(id==="signup"){
+      document.getElementById("authTitle").innerText="Sign Up";
+      document.getElementById("authAction").onclick=signUp;
+      document.getElementById("accName").style.display="block";
+    }
+  }
+}
+
+function runProcessing(callback){
+  const overlay=document.getElementById("processingOverlay");
+  const bar=document.getElementById("progressBar");
+  const percent=document.getElementById("progressPercent");
+  const steps=document.getElementById("fakeSteps");
+  steps.innerHTML="";
+  bar.style.width="0%";
+  percent.innerText="0%";
+  overlay.classList.add("show");
+  let p=0;
+  const fake=[ "Connecting to Levican servers...", "Validating credentials...", "Fetching account data...", "Finalizing..." ];
+  let si=setInterval(()=>{
+    if(p>=100){clearInterval(si);overlay.classList.remove("show");callback();return;}
+    p+=2;
+    bar.style.width=p+"%";
+    percent.innerText=p+"%";
+    if(p%20===0){let line=document.createElement("div");line.innerText=fake.shift()||"Done.";line.classList.add("ok");steps.appendChild(line);}
+  },40);
+}
+
+function showError(msg){document.getElementById("errorMsg").innerText=msg;document.getElementById("errorOverlay").classList.add("show");setTimeout(()=>{document.getElementById("errorOverlay").classList.remove("show");},2500);}
+function showSuccess(title,msg){document.getElementById("successTitle").innerText=title;document.getElementById("successMsg").innerText=msg;document.getElementById("successOverlay").classList.add("show");setTimeout(()=>{document.getElementById("successOverlay").classList.remove("show");},2500);}
+
+function updateUI(){
+  document.getElementById("welcomeMsg").innerText="Hello, "+accountName+"!";
+  document.getElementById("balance").innerText="Balance: $"+balance;
+  document.getElementById("cashDisplay").innerText="Cash: $"+cash;
+
+  const actionsRow=document.querySelector(".actions-row");
+  if(currentUser === "deposits@levicanexpress"){
+    actionsRow.innerHTML=`
+      <div class="action-card">
+        <input id="depositAmount" type="number" placeholder="Amount"/>
+        <input id="depositUser" type="text" placeholder="Recipient"/>
+        <button onclick="depositToUser()">Deposit 💸</button>
+      </div>
+    `;
+  } else {
+    actionsRow.innerHTML=`
+      <div class="action-card">
+        <input id="amount" type="number" placeholder="Amount"/>
+        <button onclick="deposit()">Deposit</button>
+        <button onclick="withdraw()">Withdraw</button>
+      </div>
+      <div class="action-card">
+        <input id="transferAmount" type="number" placeholder="Amount"/>
+        <input id="transferUser" type="text" placeholder="Recipient"/>
+        <button onclick="transfer()">Transfer 💸</button>
+      </div>
+    `;
+  }
+}
+
+
+// DevTools lock / protection
+// =============================
+
+
+
+// Create the overlay element (only once)
+function ensureLockOverlay(){
+  if(document.getElementById("devtoolsLockOverlay")) return;
+  const ov = document.createElement("div");
+  ov.id = "devtoolsLockOverlay";
+  ov.style.position = "fixed";
+  ov.style.inset = "0";
+  ov.style.background = "linear-gradient(180deg, rgba(4,6,11,.95), rgba(2,6,23,.98))";
+  ov.style.color = "#fff";
+  ov.style.zIndex = "99999";
+  ov.style.display = "flex";
+  ov.style.alignItems = "center";
+  ov.style.justifyContent = "center";
+  ov.style.flexDirection = "column";
+  ov.style.padding = "24px";
+  ov.innerHTML = `
+    <div style="max-width:560px;text-align:center;">
+      <h2 style="margin-bottom:8px;font-size:22px;">Site locked — DevTools detected</h2>
+      <p style="margin-bottom:16px;color:#cbd5e1;">
+        For security, this site has locked itself because developer tools were opened.
+        To unlock, you must be the site admin and authenticate.
+      </p>
+      <div style="display:flex;gap:12px;justify-content:center">
+        <button id="devtoolsUnlockBtn" style="padding:10px 14px;border-radius:10px;border:none;font-weight:700;cursor:pointer;">Unlock (admin)</button>
+        <button id="devtoolsRefreshBtn" style="padding:10px 14px;border-radius:10px;border:none;cursor:pointer;background:#374151;">Reload</button>
+      </div>
+      <p style="margin-top:12px;color:#9aa4b2;font-size:12px;">If this is a false positive, reload the page. Admins may unlock using secret + admin IP.</p>
+    </div>
+  `;
+  document.body.appendChild(ov);
+
+  document.getElementById("devtoolsRefreshBtn").onclick = ()=> location.reload();
+  document.getElementById("devtoolsUnlockBtn").onclick = async ()=>{
+    const key = prompt("Enter admin secret:");
+    if(!key) return alert("No key entered");
+    if(key !== ADMIN_SECRET) return alert("Wrong secret");
+
+    // confirm admin IP
+    try {
+      const ip = await getClientIP();
+      if(ip !== ADMIN_IP){
+        alert("Unlock failed: not on admin IP ("+ip+")");
+        return;
+      }
+    } catch(e){ alert("Could not verify admin IP"); return; }
+
+    // unlock - remove overlay and re-enable app
+    const o = document.getElementById("devtoolsLockOverlay");
+    if(o) o.remove();
+    alert("Unlocked. Proceed with caution.");
+  };
+}
+
+// lock the site: show overlay and optionally logout
+function lockSite(reason){
+  try { ensureLockOverlay(); } catch(e){}
+  try { logout(); } catch(e){} // try to log out current user if function exists
+  console.warn("Site locked due to:", reason);
+}
+
+// lightweight DevTools detection strategy
+function detectDevTools() {
+  // 1) timing-based detection (debugger pause)
+  let start = performance.now();
+  debugger; // will not pause in most browsers by default, but keep as one detection
+  let end = performance.now();
+  if(end - start > 100) return true;
+
+  // 2) check for large outer-inner window differences (common when DevTools docked)
+  const widthDiff = Math.abs(window.outerWidth - window.innerWidth);
+  const heightDiff = Math.abs(window.outerHeight - window.innerHeight);
+  if(widthDiff > 160 || heightDiff > 160) return true;
+
+  // 3) detect console open by creating a toString override probe
+  let devtoolsDetected = false;
+  const element = new Image();
+  Object.defineProperty(element, 'id', {
+    get: function () {
+      devtoolsDetected = true;
+      return '';
+    }
+  });
+  console.log('%c', element);
+  if(devtoolsDetected) return true;
+
+  return false;
+}
+
+// periodic watcher + keyboard blocking
+let devtoolsAlreadyTriggered = false;
+function initDevtoolsProtections(){
+  // disable common keys / shortcuts for casual users
+  window.addEventListener('contextmenu', e => {
+    // optional: block right click
+    // e.preventDefault();
+  }, {passive:true});
+
+  window.addEventListener('keydown', e => {
+    // block F12, Ctrl+Shift+I/J, Ctrl+U etc
+    if(e.key === "F12" ||
+       (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "J")) ||
+       (e.ctrlKey && e.key === "U") ||
+       (e.metaKey && e.altKey && e.key === "I") // mac combos
+    ){
+      e.preventDefault();
+      e.stopPropagation();
+      // optional visual feedback
+      // alert("DevTools disabled on this page.");
+    }
+  }, true);
+
+  // poll for DevTools quickly
+  const interval = setInterval(async ()=>{
+    if(devtoolsAlreadyTriggered) return;
+    try {
+      if(detectDevTools()){
+        devtoolsAlreadyTriggered = true;
+
+        // small delay to avoid false positives
+        setTimeout(async ()=>{
+          // final re-check
+          if(detectDevTools()){
+            lockSite("devtools-detected");
+            clearInterval(interval);
+            // Show overlay (ensure it's created)
+            ensureLockOverlay();
+          } else {
+            devtoolsAlreadyTriggered = false;
+          }
+        }, 150);
+      }
+    } catch(err){
+      console.error("DevTools detection error:", err);
+    }
+  }, 800);
+
+  // also listen for resize (user undocks devtools)
+  window.addEventListener('resize', ()=>{
+    if(devtoolsAlreadyTriggered) return;
+    try {
+      if(detectDevTools()){
+        lockSite("devtools-detected-resize");
+        ensureLockOverlay();
+        devtoolsAlreadyTriggered = true;
+      }
+    } catch(e){}
+  }, {passive:true});
+}
+
+// Start protections automatically
+initDevtoolsProtections();
+// --- Helper: Get IP ---
+async function getClientIP(){
+  try {
+    const res = await fetch("https://api.ipify.org?format=json");
+    const data = await res.json();
+    return data.ip;
+  } catch(e){
+    return null;
+  }
+}
+
+// --- Sign Up ---
+async function signUp(){
+  const uname=document.getElementById("username").value.trim();
+  const pass=document.getElementById("password").value;
+  const accNameInput=document.getElementById("accName").value.trim();
+  if(!uname||!pass||!accNameInput){showError("Enter all fields!"); return;}
+
+  const ip = await getClientIP();
+  if(!ip){ showError("Could not fetch IP. Try again."); return; }
+
+  runProcessing(()=>{
+    // Check if IP already used
+    db.collection("users").where("ip","==",ip).get().then(snapshot=>{
+      if(!snapshot.empty){
+        showError("This IP has already created an account.");
+        return;
+      }
+
+      // Check if username exists
+      db.collection("users").doc(uname).get().then(doc=>{
+        if(doc.exists){showError("Username already exists"); return;}
+        db.collection("users").doc(uname).set({
+          password:pass,
+          balance:0,
+          cash:500,
+          accountName:accNameInput,
+          lastDeposit:null,
+          ip: ip   // store the IP
+        })
+        .then(()=>{
+          currentUser=uname; accountName=accNameInput; balance=0; cash=500;
+          updateUI(); showScreen("bankScreen");
+          showSuccess("Sign Up Success","Welcome, "+accountName+"!");
+        })
+        .catch(()=>showError("Error storing user"));
+      });
+    }).catch(()=>showError("Cannot check IP"));
+  });
+}
+
+function signIn(){
+  const uname = document.getElementById("username").value.trim();
+  const pass = document.getElementById("password").value;
+  if(!uname || !pass){ 
+    showError("Enter username and password!"); 
+    return;
+  }
+
+  runProcessing(()=>{
+    db.collection("users").doc(uname).get().then(async doc=>{
+      if(doc.exists && doc.data().password === pass){
+        currentUser = uname;
+        balance = doc.data().balance;
+        cash = doc.data().cash || 500;
+        accountName = doc.data().accountName || uname;
+
+        // --- OPTION 2: Assign IP to existing users if missing ---
+        const userData = doc.data();
+        if(!userData.ip){ // If IP field is missing
+          const ip = await getClientIP();
+          if(ip){
+            db.collection("users").doc(uname).update({ ip: ip })
+              .catch(()=>console.warn("Failed to assign IP to existing user"));
+          }
+        }
+
+        updateUI(); 
+        showScreen("bankScreen"); 
+        showSuccess("Signed In!","Welcome back, "+accountName+"!");
+        listenDeposits();
+      } else { 
+        showError("Wrong username or password"); 
+      }
+    }).catch(()=>showError("Cannot connect"));
+  });
+}
+
+// --- Real-time Deposit/Transfer & Cash Listener ---
+function listenDeposits(){
+  db.collection("users").doc(currentUser).onSnapshot(doc=>{
+    if(!doc.exists) return;
+    const data = doc.data();
+    
+    // Balance update
+    if(data.balance!==undefined && data.balance!==balance){
+      const diff = data.balance - balance;
+      if(diff>0 && data.lastDeposit){
+        if(data.lastDeposit.from==="teller"){
+          showSuccess("Deposit Received","$"+diff+" deposited by Teller");
+        } else if(data.lastDeposit.from==="user"){
+          showSuccess("Transfer Received","$"+diff+" sent by "+data.lastDeposit.sender);
+        }
+      }
+      balance = data.balance;
+      updateUI();
+      db.collection("users").doc(currentUser).update({lastDeposit:null});
+    }
+
+    // Cash update
+    if(data.cash!==undefined && data.cash!==cash){
+      cash = data.cash;
+      updateUI();
+    }
+  });
+}
+
+// --- Banking functions ---
+function deposit(){
+  const amt=parseFloat(document.getElementById("amount").value)||0;
+  if(amt<=0 || amt>cash){showError("Enter valid amount within cash available"); return;}
+  balance+=amt; cash-=amt; updateUI();
+  db.collection("users").doc(currentUser).update({balance:balance, cash:cash});
+}
+
+function withdraw(){
+  const amt=parseFloat(document.getElementById("amount").value)||0;
+  if(amt<=0){showError("Enter valid amount"); return;}
+  if(amt>balance){showError("Insufficient funds"); return;}
+  balance-=amt; cash+=amt; updateUI();
+  db.collection("users").doc(currentUser).update({balance:balance, cash:cash});
+}
+
+function transfer(){
+  const amt=parseFloat(document.getElementById("transferAmount").value)||0;
+  const rec=document.getElementById("transferUser").value.trim();
+  if(amt<=0||!rec){showError("Enter valid amount and recipient"); return;}
+  if(amt>balance){showError("Insufficient funds"); return;}
+  runProcessing(()=>{
+    db.collection("users").doc(rec).get().then(doc=>{
+      if(!doc.exists){showError("Recipient not found"); return;}
+      const recBalance=doc.data().balance||0;
+      db.collection("users").doc(rec).update({balance:recBalance+amt,lastDeposit:{from:"user",amount:amt,sender:currentUser}});
+      balance-=amt; updateUI();
+      db.collection("users").doc(currentUser).update({balance:balance});
+      showSuccess("Transfer Sent","$"+amt+" sent to "+rec);
+    });
+  });
+}
+
+function depositToUser(){
+  const amt = parseFloat(document.getElementById("depositAmount").value) || 0;
+  const rec = document.getElementById("depositUser").value.trim();
+  if(amt <= 0 || !rec){ showError("Enter valid amount and recipient"); return; }
+
+  runProcessing(()=>{
+    db.collection("users").doc(rec).get().then(doc=>{
+      if(!doc.exists){ showError("Recipient not found"); return; }
+      const recBalance = doc.data().balance || 0;
+
+      // Update recipient balance and lastDeposit
+      db.collection("users").doc(rec).update({
+        balance: recBalance + amt,
+        lastDeposit: { from: "teller", amount: amt, sender: null }
+      }).then(()=>{
+        // Make sure processing overlay is hidden before showing success
+        document.getElementById("processingOverlay").classList.remove("show");
+        showSuccess("Deposit Success", "$" + amt + " deposited to " + rec);
+      });
+    });
+  });
+}
+
+function logout(){ 
+  currentUser=""; balance=0; accountName=""; cash=500; 
+  showScreen("welcomeScreen"); 
+}
+const CURRENT_VERSION = "1.2.1"; // update this whenever you release a new version
+
+// --- Helper: Get client IP ---
+async function getClientIP(){
+  try {
+    const res = await fetch("https://api.ipify.org?format=json");
+    const data = await res.json();
+    return data.ip;
+  } catch(e){
+    return null;
+  }
+}
+
+// --- Sign Up ---
+async function signUp(){
+  const uname=document.getElementById("username").value.trim();
+  const pass=document.getElementById("password").value;
+  const accNameInput=document.getElementById("accName").value.trim();
+  if(!uname||!pass||!accNameInput){showError("Enter all fields!"); return;}
+
+  const ip = await getClientIP();
+  if(!ip){ showError("Could not fetch IP. Try again."); return; }
+
+  runProcessing(()=>{
+    // Check if IP already used
+    db.collection("users").where("ip","==",ip).get().then(snapshot=>{
+      if(!snapshot.empty){
+        showError("This IP has already created an account.");
+        return;
+      }
+
+      // Check if username exists
+      db.collection("users").doc(uname).get().then(doc=>{
+        if(doc.exists){showError("Username already exists"); return;}
+        db.collection("users").doc(uname).set({
+          password:pass,
+          balance:0,
+          cash:500,
+          accountName:accNameInput,
+          lastDeposit:null,
+          ip: ip,               // store the IP
+          version: CURRENT_VERSION  // store current version
+        })
+        .then(()=>{
+          currentUser=uname; accountName=accNameInput; balance=0; cash=500;
+          updateUI(); showScreen("bankScreen");
+          showSuccess("Sign Up Success","Welcome, "+accountName+"!");
+        })
+        .catch(()=>showError("Error storing user"));
+      });
+    }).catch(()=>showError("Cannot check IP"));
+  });
+}
+
+// --- Sign In ---
+function signIn(){
+  const uname = document.getElementById("username").value.trim();
+  const pass = document.getElementById("password").value;
+  if(!uname || !pass){ 
+    showError("Enter username and password!"); 
+    return;
+  }
+
+  runProcessing(()=>{
+    db.collection("users").doc(uname).get().then(async doc=>{
+      if(doc.exists && doc.data().password === pass){
+        const userData = doc.data();
+
+        // --- Assign IP if missing ---
+        if(!userData.ip){
+          const ip = await getClientIP();
+          if(ip){
+            db.collection("users").doc(uname).update({ ip: ip }).catch(()=>console.warn("Failed to assign IP"));
+          }
+        }
+
+        // --- Version Check ---
+        const userVersion = userData.version || "0.0.0";
+        if(userVersion !== CURRENT_VERSION){
+          showError("Please update to the latest version to access the site.");
+          return;
+        }
+
+        currentUser = uname;
+        balance = userData.balance;
+        cash = userData.cash || 500;
+        accountName = userData.accountName || uname;
+
+        updateUI(); 
+        showScreen("bankScreen"); 
+        showSuccess("Signed In!","Welcome back, "+accountName+"!");
+        listenDeposits();
+      } else { 
+        showError("Wrong username or password"); 
+      }
+    }).catch(()=>showError("Cannot connect"));
+  });
+}
+function requestTransfer(){
+  const amt = parseFloat(document.getElementById("transferAmount").value) || 0;
+  const recipient = document.getElementById("transferUser").value.trim();
+  if(amt <= 0 || !recipient){ showError("Enter valid amount and recipient"); return; }
+
+  db.collection("transfers").add({
+    from: currentUser,
+    to: recipient,
+    amount: amt,
+    approved: false,
+    createdAt: firebase.firestore.Timestamp.now()
+  }).then(()=> showSuccess("Transfer Requested", "Waiting for admin approval"));
+}
+function approveTransfer(transferId){
+  const transferRef = db.collection("transfers").doc(transferId);
+  transferRef.get().then(doc=>{
+    if(!doc.exists) return showError("Transfer not found");
+    const data = doc.data();
+
+    const fromRef = db.collection("users").doc(data.from);
+    const toRef = db.collection("users").doc(data.to);
+
+    db.runTransaction(async t=>{
+      const fromDoc = await t.get(fromRef);
+      const toDoc = await t.get(toRef);
+      if(!fromDoc.exists || !toDoc.exists) throw "Users not found";
+      const fromBalance = fromDoc.data().balance || 0;
+      if(fromBalance < data.amount) throw "Insufficient funds";
+
+      // Deduct and credit
+      t.update(fromRef, {balance: fromBalance - data.amount});
+      t.update(toRef, {balance: (toDoc.data().balance || 0) + data.amount});
+
+      // Mark transfer approved
+      t.update(transferRef, {approved: true});
+    }).then(()=> console.log("Transfer approved"))
+      .catch(err => console.error(err));
+  });
+}
+
+</script>
+
+</body>
+</html>
